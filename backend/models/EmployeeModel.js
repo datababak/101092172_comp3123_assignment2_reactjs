@@ -41,6 +41,11 @@ const employeeSchema = new mongoose.Schema({
         required: true
     },
 
+    profile_picture: {
+        type: String,
+        default: null
+    },
+
     // Reference to the user who created this employee
     user: {
         type: mongoose.Schema.Types.ObjectId,

@@ -6,6 +6,7 @@ const router = express.Router();
 
 // Import authentication middleware
 const authMiddleware = require('../middleware/authMiddleware');
+const uploadProfilePicture = require('../middleware/uploadProfilePicture');
 
 // Import Employee Controller functions
 const {
@@ -31,7 +32,7 @@ router.use(authMiddleware);
 // =====================================================
 
 // CREATE - Add a new employee
-router.post('/employees', createEmployee);
+router.post('/employees', uploadProfilePicture, createEmployee);
 
 // READ - Get all employees belonging to logged-in user
 router.get('/employees', getAllEmployees);
@@ -43,7 +44,7 @@ router.get('/employees/search', searchEmployees);
 router.get('/employees/:eid', getEmployeeById);
 
 // UPDATE - Modify an existing employee
-router.put('/employees/:eid', updateEmployee);
+router.put('/employees/:eid', uploadProfilePicture, updateEmployee);
 
 // DELETE - Remove an employee using query parameter
 router.delete('/employees', deleteEmployee);

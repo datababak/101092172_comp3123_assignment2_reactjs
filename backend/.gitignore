@@ -11,6 +11,9 @@ node_modules/
 # Local application logs
 logs/*.log
 
+# Uploaded employee pictures
+/uploads/
+
 # macOS files
 .DS_Store
 

@@ -3,6 +3,7 @@
 // CRUD operations with input validation and user ownership protection
 
 const Employee = require('../models/EmployeeModel');
+const { saveProfilePicture, removeProfilePicture } = require('../utils/profilePictureStorage');
 
 
 // =====================================================
@@ -19,6 +20,16 @@ const allowedFields = [
     'date_of_joining',
     'department'
 ];
+
+
+// Multipart sends ordinary fields as text, while JSON already carries types.
+const employeeRequestBody = (req) => {
+    const body = req.body;
+    if (req.is('multipart/form-data') && typeof body?.salary === 'string' && body.salary.trim()) {
+        return { ...body, salary: Number(body.salary) };
+    }
+    return body;
+};
 
 
 // Check whether a value is text within the required length
@@ -58,7 +69,7 @@ const isValidDate = (date) => {
 // Validate employee information
 // isUpdate = false: all fields are required
 // isUpdate = true: validate only the fields being updated
-const validateEmployee = (data, isUpdate = false) => {
+const validateEmployee = (data, isUpdate = false, hasPicture = false) => {
 
     // The request body must be a JSON object
     if (!data || typeof data !== 'object' ||
@@ -91,8 +102,8 @@ const validateEmployee = (data, isUpdate = false) => {
         }
     }
 
-    // PUT must contain at least one field
-    if (isUpdate && fields.length === 0) {
+    // A multipart PUT may replace just the picture.
+    if (isUpdate && fields.length === 0 && !hasPicture) {
         return "At least one field is required for updating";
     }
 
@@ -160,10 +171,13 @@ const validateEmployee = (data, isUpdate = false) => {
 
 const createEmployee = async (req, res) => {
 
+    let pendingPicture = null;
+
     try {
 
         // Validate all required employee information
-        const validationError = validateEmployee(req.body);
+        const body = employeeRequestBody(req);
+        const validationError = validateEmployee(body);
 
         if (validationError) {
 
@@ -180,7 +194,11 @@ const createEmployee = async (req, res) => {
             salary,
             date_of_joining,
             department
-        } = req.body;
+        } = body;
+
+        if (req.file) {
+            pendingPicture = await saveProfilePicture(req.file);
+        }
 
         // Employee ownership always comes from the verified JWT
         const newEmployee = new Employee({
@@ -191,10 +209,12 @@ const createEmployee = async (req, res) => {
             salary: salary,
             date_of_joining: date_of_joining,
             department: department,
+            profile_picture: pendingPicture,
             user: req.user.id
         });
 
         await newEmployee.save();
+        pendingPicture = null;
 
         res.status(201).json({
             message: "Employee created successfully",
@@ -202,6 +222,8 @@ const createEmployee = async (req, res) => {
         });
 
     } catch (error) {
+
+        await removeProfilePicture(pendingPicture);
 
         if (error.name === 'ValidationError' ||
             error.name === 'CastError') {
@@ -343,6 +365,8 @@ const getEmployeeById = async (req, res) => {
 
 const updateEmployee = async (req, res) => {
 
+    let pendingPicture = null;
+
     try {
 
         const employeeId = req.params.eid;
@@ -356,7 +380,8 @@ const updateEmployee = async (req, res) => {
         }
 
         // Validate only the fields supplied for updating
-        const validationError = validateEmployee(req.body, true);
+        const body = employeeRequestBody(req);
+        const validationError = validateEmployee(body, true, Boolean(req.file));
 
         if (validationError) {
 
@@ -370,17 +395,31 @@ const updateEmployee = async (req, res) => {
 
         for (const field of allowedFields) {
 
-            if (req.body[field] !== undefined) {
-                updates[field] = req.body[field];
+            if (body[field] !== undefined) {
+                updates[field] = body[field];
             }
+        }
+
+        const ownerFilter = { _id: employeeId, user: req.user.id };
+        const updateFilter = { ...ownerFilter };
+        let previousPicture = null;
+
+        if (req.file) {
+            const current = await Employee.findOne(ownerFilter).select('profile_picture');
+            if (!current) {
+                return res.status(404).json({ message: "Employee not found" });
+            }
+
+            previousPicture = current.profile_picture ?? null;
+            // Only replace the picture we read, even if two updates overlap.
+            updateFilter.profile_picture = previousPicture;
+            pendingPicture = await saveProfilePicture(req.file);
+            updates.profile_picture = pendingPicture;
         }
 
         // Update only an employee owned by the logged-in user
         const employee = await Employee.findOneAndUpdate(
-            {
-                _id: employeeId,
-                user: req.user.id
-            },
+            updateFilter,
             {
                 $set: updates
             },
@@ -392,10 +431,22 @@ const updateEmployee = async (req, res) => {
 
         if (!employee) {
 
+            await removeProfilePicture(pendingPicture);
+            pendingPicture = null;
+
+            if (req.file && await Employee.exists(ownerFilter)) {
+                return res.status(409).json({
+                    message: "Profile picture changed during the update. Try again."
+                });
+            }
+
             return res.status(404).json({
                 message: "Employee not found"
             });
         }
+
+        pendingPicture = null;
+        await removeProfilePicture(previousPicture);
 
         res.status(200).json({
             message: "Employee updated successfully",
@@ -403,6 +454,8 @@ const updateEmployee = async (req, res) => {
         });
 
     } catch (error) {
+
+        await removeProfilePicture(pendingPicture);
 
         if (error.name === 'ValidationError' ||
             error.name === 'CastError') {
@@ -453,6 +506,8 @@ const deleteEmployee = async (req, res) => {
                 message: "Employee not found"
             });
         }
+
+        await removeProfilePicture(employee.profile_picture);
 
         // Successful deletion without a response body
         res.status(204).send();

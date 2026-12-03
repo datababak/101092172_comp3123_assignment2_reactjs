@@ -13,9 +13,11 @@ const connectDB = require('./config/db');
 // Import routes
 const userRoutes = require('./routes/UserRoutes');
 const employeeRoutes = require('./routes/EmployeeRoutes');
+const { uploadsDirectory, isProfilePicturePath } = require('./utils/profilePictureStorage');
 
 // Import security packages
 const helmet = require('helmet');
+const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
 
@@ -28,17 +30,23 @@ const app = express();
 // Define the server port
 const PORT = process.env.PORT || 3000;
 
-// Middleware to read JSON data from requests
-app.use(express.json());
-
-
-
 // =====================================================
 // SECURITY MIDDLEWARE
 // =====================================================
 
 // Add security-related HTTP response headers
 app.use(helmet());
+
+// Only the configured frontend origin can read cross-origin API responses.
+const corsOrigin = process.env.CORS_ORIGIN;
+app.use(cors({
+    origin: (origin, callback) => callback(null, Boolean(origin && origin === corsOrigin)),
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+}));
+
+// Middleware to read JSON data from requests
+app.use(express.json());
 
 // =====================================================
 // REQUEST LOGGING WITH MORGAN
@@ -111,6 +119,34 @@ app.use('/api/v1/user/login', loginLimiter);
 
 
 //------routes
+// Serve only files with the names generated for employee profile pictures.
+const serveProfilePictures = express.static(uploadsDirectory, {
+    dotfiles: 'deny',
+    index: false,
+    redirect: false
+});
+app.use('/uploads', async (req, res, next) => {
+    if (!isProfilePicturePath('/uploads' + req.path)) {
+        return next();
+    }
+
+    let file;
+    try {
+        file = await fs.promises.lstat(path.join(uploadsDirectory, path.basename(req.path)));
+    } catch (error) {
+        if (error.code === 'ENOENT') {
+            return next();
+        }
+        throw error;
+    }
+    if (!file.isFile()) {
+        return next();
+    }
+
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    return serveProfilePictures(req, res, next);
+});
+
 // API routes
 app.use('/api/v1/user', userRoutes);
 app.use('/api/v1/emp', employeeRoutes);
