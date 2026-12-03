@@ -249,6 +249,47 @@ const getAllEmployees = async (req, res) => {
 };
 
 
+// Search the authenticated user's employees by department and/or position.
+const searchEmployees = async (req, res) => {
+
+    try {
+        const { department, position } = req.query;
+        const filters = Object.entries({ department, position })
+            .filter(([, value]) => value !== undefined);
+
+        if (filters.length === 0) {
+            return res.status(400).json({
+                message: "Provide a department or position to search"
+            });
+        }
+
+        // Every search is limited to employees owned by the signed-in user.
+        const query = { user: req.user.id };
+
+        for (const [field, value] of filters) {
+            if (!isValidText(value, 1, 100)) {
+                return res.status(400).json({
+                    message: "Search " + field + " must be a single text value of 1 to 100 characters"
+                });
+            }
+
+            // Treat regex characters in the search text as literal characters.
+            const searchText = value.trim().replace(/[.*+?^{}$()|[\]\\]/g, '\\$&');
+            query[field] = new RegExp(searchText, 'i');
+        }
+
+        const employees = await Employee.find(query);
+        return res.status(200).json(employees);
+    } catch (error) {
+        console.log("Search employees error:", error.message);
+
+        return res.status(500).json({
+            message: "Internal server error"
+        });
+    }
+};
+
+
 // =====================================================
 // 3. GET EMPLOYEE BY ID (GET)
 // =====================================================
@@ -434,6 +475,7 @@ const deleteEmployee = async (req, res) => {
 module.exports = {
     createEmployee,
     getAllEmployees,
+    searchEmployees,
     getEmployeeById,
     updateEmployee,
     deleteEmployee

@@ -11,6 +11,7 @@ const authMiddleware = require('../middleware/authMiddleware');
 const {
     createEmployee,
     getAllEmployees,
+    searchEmployees,
     getEmployeeById,
     updateEmployee,
     deleteEmployee
@@ -34,6 +35,9 @@ router.post('/employees', createEmployee);
 
 // READ - Get all employees belonging to logged-in user
 router.get('/employees', getAllEmployees);
+
+// SEARCH - Register before /employees/:eid so "search" is not treated as an ID
+router.get('/employees/search', searchEmployees);
 
 // READ - Get one employee by ID
 router.get('/employees/:eid', getEmployeeById);
