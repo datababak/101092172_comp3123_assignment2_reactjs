@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext.js'
 import './LoginPage.css'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function LoginPage() {
+  const { startSession } = useAuth()
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const from = state?.from
+  const returnTo = typeof from === 'string' && /^\/(?![/\\\s])/.test(from)
+    ? from
+    : '/employees'
   const [loginMethod, setLoginMethod] = useState('username')
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -59,16 +67,16 @@ function LoginPage() {
         body: JSON.stringify({ [useEmail ? 'email' : 'username']: trimmedIdentifier, password }),
         signal: controller.signal,
       })
-      const { message, user } = (await response.json().catch(() => null)) ?? {}
+      const { message, token, user } = (await response.json().catch(() => null)) ?? {}
       if (controller.signal.aborted) return
 
       if (response.status === 200) {
-        if (typeof user?.username === 'string' && user.username.trim()) {
-          setFeedback(`Login successful. Welcome, ${user.username}.`)
-          setPassword('')
-          setShowPassword(false)
+        const sessionError = startSession(token, user)
+        if (sessionError) {
+          setFeedback(sessionError)
         } else {
-          setFeedback('The server returned an unexpected login response. Please try again.')
+          setPassword('')
+          navigate(returnTo, { replace: true })
         }
       } else {
         setFeedback(typeof message === 'string' && message.trim()

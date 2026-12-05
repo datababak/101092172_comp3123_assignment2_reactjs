@@ -1,4 +1,7 @@
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from './auth/AuthContext.js'
+import AuthProvider from './auth/AuthProvider.jsx'
+import ProtectedRoute from './components/ProtectedRoute.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import StatusPage from './pages/StatusPage.jsx'
 
@@ -12,9 +15,12 @@ function SignupPage() {
 }
 
 function EmployeeListPage() {
+  const { logout } = useAuth()
+
   return (
     <main>
       <h1>Employee List</h1>
+      <button type="button" onClick={logout}>Log out</button>
     </main>
   )
 }
@@ -31,14 +37,23 @@ function NotFoundPage() {
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
-        <Route path="/employees" element={<EmployeeListPage />} />
-        <Route path="/status" element={<StatusPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route
+            path="/employees"
+            element={(
+              <ProtectedRoute>
+                <EmployeeListPage />
+              </ProtectedRoute>
+            )}
+          />
+          <Route path="/status" element={<StatusPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   )
 }
