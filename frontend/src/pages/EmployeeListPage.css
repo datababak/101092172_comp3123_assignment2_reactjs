@@ -1,0 +1,132 @@
+.employee-list-page {
+  --employee-surface: light-dark(#fff, #1b2533);
+  --employee-subtle: light-dark(#f3f6fa, #141e2c);
+  --employee-text: light-dark(#172538, #eef3fb);
+  --employee-muted: light-dark(#435572, #bfcbdb);
+  --employee-border: light-dark(#d2dce8, #394a61);
+  --employee-accent: light-dark(#2453a3, #a8c8ff);
+
+  max-width: 76rem;
+  padding: clamp(1.5rem, 5vw, 3.5rem) clamp(1rem, 4vw, 2.5rem);
+  color: var(--employee-text);
+}
+
+.employee-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.employee-list-header h1 {
+  margin: 0;
+}
+
+.employee-button {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--employee-border);
+  border-radius: 0.5rem;
+  background: var(--employee-surface);
+  color: var(--employee-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.employee-button:hover {
+  background: var(--employee-subtle);
+}
+
+.employee-list-page :focus-visible {
+  outline: 2px solid var(--employee-accent);
+  outline-offset: 2px;
+}
+
+.employee-table-region,
+.employee-list-message {
+  border: 1px solid var(--employee-border);
+  border-radius: 0.75rem;
+  background: var(--employee-surface);
+}
+
+.employee-list-message {
+  padding: 1.25rem 1.5rem;
+}
+
+.employee-list-message .employee-button {
+  margin-top: 0.75rem;
+}
+
+.employee-scroll-hint {
+  display: none;
+  margin-bottom: 0.5rem;
+  color: var(--employee-muted);
+  font-size: 0.875rem;
+}
+
+.employee-table-region {
+  overflow-x: auto;
+}
+
+.employee-table {
+  width: 100%;
+  min-width: 53rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.employee-table th,
+.employee-table td {
+  padding: 0.875rem 1rem;
+}
+
+.employee-table thead {
+  background: var(--employee-subtle);
+  color: var(--employee-muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.employee-table tbody tr {
+  border-top: 1px solid var(--employee-border);
+}
+
+.employee-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 9rem;
+}
+
+.employee-avatar {
+  display: inline-grid;
+  flex: 0 0 2.5rem;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--employee-subtle);
+  color: var(--employee-accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+  object-fit: cover;
+}
+
+.employee-email {
+  overflow-wrap: anywhere;
+}
+
+.employee-salary {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 58rem) {
+  .employee-scroll-hint {
+    display: block;
+  }
+}

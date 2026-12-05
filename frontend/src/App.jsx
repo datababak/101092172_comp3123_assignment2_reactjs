@@ -1,7 +1,7 @@
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
-import { useAuth } from './auth/AuthContext.js'
 import AuthProvider from './auth/AuthProvider.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
+import EmployeeListPage from './pages/EmployeeListPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import StatusPage from './pages/StatusPage.jsx'
 
@@ -10,17 +10,6 @@ function SignupPage() {
     <main>
       <h1>Signup</h1>
       <Link to="/login">Log in</Link>
-    </main>
-  )
-}
-
-function EmployeeListPage() {
-  const { logout } = useAuth()
-
-  return (
-    <main>
-      <h1>Employee List</h1>
-      <button type="button" onClick={logout}>Log out</button>
     </main>
   )
 }
