@@ -1,40 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext.js'
+import EmployeeAvatar from '../components/EmployeeAvatar.jsx'
+import { backendOrigin, employeesPath, formatJoiningDate, formatSalary } from '../employees.js'
 import './EmployeeListPage.css'
-
-const backendOrigin = 'http://localhost:3000'
-const employeesPath = '/api/v1/emp/employees'
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
-const salaryFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
-
-function EmployeeAvatar({ employee }) {
-  const [failedImage, setFailedImage] = useState(null)
-  const picture = employee.profile_picture
-  const imageUrl = typeof picture === 'string' && picture.startsWith('/uploads/')
-    ? new URL(picture, backendOrigin).href
-    : null
-  const initials = [employee.first_name, employee.last_name]
-    .map((name) => name?.trim().charAt(0) ?? '')
-    .join('')
-    .toUpperCase()
-
-  if (imageUrl && imageUrl !== failedImage) {
-    return (
-      <img
-        className="employee-avatar"
-        src={imageUrl}
-        alt=""
-        width={40}
-        height={40}
-        loading="lazy"
-        onError={() => setFailedImage(imageUrl)}
-      />
-    )
-  }
-
-  return <span className="employee-avatar" aria-hidden="true">{initials || '—'}</span>
-}
 
 function EmployeeTable({ employees }) {
   return (
@@ -50,30 +19,36 @@ function EmployeeTable({ employees }) {
               <th scope="col">Department</th>
               <th className="employee-salary" scope="col">Salary</th>
               <th scope="col">Date of joining</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {employees.map((employee) => {
-              const joiningDate = new Date(employee.date_of_joining ?? NaN)
-
-              return (
-                <tr key={employee._id}>
-                  <th scope="row">
-                    <div className="employee-identity">
-                      <EmployeeAvatar employee={employee} />
-                      <span>{employee.first_name} {employee.last_name}</span>
-                    </div>
-                  </th>
-                  <td className="employee-email">{employee.email}</td>
-                  <td>{employee.position}</td>
-                  <td>{employee.department}</td>
-                  <td className="employee-salary">
-                    {Number.isFinite(employee.salary) ? salaryFormat.format(employee.salary) : '—'}
-                  </td>
-                  <td>{Number.isNaN(joiningDate.getTime()) ? '—' : dateFormat.format(joiningDate)}</td>
-                </tr>
-              )
-            })}
+            {employees.map((employee) => (
+              <tr key={employee._id}>
+                <th scope="row">
+                  <div className="employee-identity">
+                    <EmployeeAvatar employee={employee} loading="lazy" />
+                    <span>{employee.first_name} {employee.last_name}</span>
+                  </div>
+                </th>
+                <td className="employee-email">{employee.email}</td>
+                <td>{employee.position}</td>
+                <td>{employee.department}</td>
+                <td className="employee-salary">
+                  {formatSalary(employee.salary)}
+                </td>
+                <td>{formatJoiningDate(employee.date_of_joining)}</td>
+                <td>
+                  <Link
+                    className="employee-button employee-button-link"
+                    to={`/employees/${encodeURIComponent(employee._id)}`}
+                    aria-label={`View ${employee.first_name} ${employee.last_name}`}
+                  >
+                    View
+                  </Link>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -182,7 +157,7 @@ export default function EmployeeListPage() {
       <header className="employee-list-header">
         <h1>Employee List</h1>
         <div className="employee-header-actions">
-          <Link className="employee-button employee-add-link" to="/employees/add">Add Employee</Link>
+          <Link className="employee-button employee-button-link employee-add-link" to="/employees/add">Add Employee</Link>
           <button className="employee-button" type="button" onClick={logout}>Log out</button>
         </div>
       </header>

@@ -2,6 +2,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
 import AuthProvider from './auth/AuthProvider.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import AddEmployeePage from './pages/AddEmployeePage.jsx'
+import EmployeeDetailsPage from './pages/EmployeeDetailsPage.jsx'
 import EmployeeListPage from './pages/EmployeeListPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import SignupPage from './pages/SignupPage.jsx'
@@ -37,6 +38,14 @@ function App() {
             element={(
               <ProtectedRoute>
                 <AddEmployeePage />
+              </ProtectedRoute>
+            )}
+          />
+          <Route
+            path="/employees/:id"
+            element={(
+              <ProtectedRoute>
+                <EmployeeDetailsPage />
               </ProtectedRoute>
             )}
           />

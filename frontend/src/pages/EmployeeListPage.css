@@ -1,4 +1,5 @@
-.employee-list-page {
+.employee-list-page,
+.employee-details-page {
   --employee-surface: light-dark(#fff, #1b2533);
   --employee-subtle: light-dark(#f3f6fa, #141e2c);
   --employee-text: light-dark(#172538, #eef3fb);
@@ -8,9 +9,12 @@
   --employee-accent-hover: light-dark(#193e80, #c6dbff);
   --employee-on-accent: light-dark(#fff, #10294f);
 
+  color: var(--employee-text);
+}
+
+.employee-list-page {
   max-width: 76rem;
   padding: clamp(1.5rem, 5vw, 3.5rem) clamp(1rem, 4vw, 2.5rem);
-  color: var(--employee-text);
 }
 
 .employee-list-header {
@@ -32,7 +36,7 @@
   gap: 0.5rem;
 }
 
-.employee-add-link {
+.employee-button-link {
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
@@ -55,7 +59,8 @@
   background: var(--employee-subtle);
 }
 
-.employee-list-page :focus-visible {
+.employee-list-page :focus-visible,
+.employee-details-page :focus-visible {
   outline: 2px solid var(--employee-accent);
   outline-offset: 2px;
 }
@@ -135,7 +140,7 @@
 
 .employee-table {
   width: 100%;
-  min-width: 53rem;
+  min-width: 58rem;
   border-collapse: collapse;
   text-align: left;
 }
@@ -187,7 +192,7 @@
   white-space: nowrap;
 }
 
-@media (max-width: 58rem) {
+@media (max-width: 64rem) {
   .employee-scroll-hint {
     display: block;
   }
