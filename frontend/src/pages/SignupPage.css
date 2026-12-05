@@ -1,0 +1,13 @@
+.signup-page .login-form input {
+  width: 100%;
+}
+
+@media (max-width: 22rem) {
+  .signup-password-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .signup-password-row .login-password-toggle {
+    justify-self: start;
+  }
+}

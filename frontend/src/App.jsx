@@ -3,16 +3,8 @@ import AuthProvider from './auth/AuthProvider.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import EmployeeListPage from './pages/EmployeeListPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import SignupPage from './pages/SignupPage.jsx'
 import StatusPage from './pages/StatusPage.jsx'
-
-function SignupPage() {
-  return (
-    <main>
-      <h1>Signup</h1>
-      <Link to="/login">Log in</Link>
-    </main>
-  )
-}
 
 function NotFoundPage() {
   return (
