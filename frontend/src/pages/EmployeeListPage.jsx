@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext.js'
 import './EmployeeListPage.css'
 
 const backendOrigin = 'http://localhost:3000'
+const employeesPath = '/api/v1/emp/employees'
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 const salaryFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 
@@ -82,20 +83,26 @@ function EmployeeTable({ employees }) {
 export default function EmployeeListPage() {
   const { session, logout } = useAuth()
   const token = session?.token
+  const [department, setDepartment] = useState('')
+  const [position, setPosition] = useState('')
   const [result, setResult] = useState({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const [request, setRequest] = useState({ query: '' })
+  const pendingRequest = useRef(null)
 
   useEffect(() => {
     if (!token) return
 
     const controller = new AbortController()
     const { signal } = controller
+    const { query } = request
+    const path = query ? `${employeesPath}/search?${query}` : employeesPath
+    pendingRequest.current = controller
 
     async function loadEmployees() {
       if (signal.aborted) return
 
       try {
-        const response = await fetch(`${backendOrigin}/api/v1/emp/employees`, {
+        const response = await fetch(`${backendOrigin}${path}`, {
           headers: { Authorization: `Bearer ${token}` },
           signal,
         })
@@ -121,8 +128,9 @@ export default function EmployeeListPage() {
         const data = await response.json().catch(() => null)
         if (signal.aborted) return
 
-        if (Array.isArray(data?.employees)) {
-          setResult({ status: 'success', employees: data.employees })
+        const employees = query ? data : data?.employees
+        if (Array.isArray(employees)) {
+          setResult({ status: 'success', employees })
         } else {
           setResult({
             status: 'error',
@@ -144,11 +152,28 @@ export default function EmployeeListPage() {
     // Let React clean up a discarded effect before starting its request.
     queueMicrotask(loadEmployees)
     return () => controller.abort()
-  }, [token, logout, attempt])
+  }, [token, logout, request])
 
-  function retry() {
+  function loadList(query) {
+    pendingRequest.current?.abort()
     setResult({ status: 'loading' })
-    setAttempt((previous) => previous + 1)
+    setRequest({ query })
+  }
+
+  function search(event) {
+    event.preventDefault()
+    const params = new URLSearchParams()
+    for (const [field, value] of Object.entries({ department, position })) {
+      const filter = value.trim()
+      if (filter) params.set(field, filter)
+    }
+    loadList(params.toString())
+  }
+
+  function clearSearch() {
+    setDepartment('')
+    setPosition('')
+    loadList('')
   }
 
   return (
@@ -158,6 +183,35 @@ export default function EmployeeListPage() {
         <button className="employee-button" type="button" onClick={logout}>Log out</button>
       </header>
 
+      <form className="employee-search" role="search" aria-label="Employee search" onSubmit={search}>
+        <div className="employee-search-field">
+          <label htmlFor="employee-search-department">Department</label>
+          <input
+            id="employee-search-department"
+            name="department"
+            type="search"
+            maxLength={100}
+            value={department}
+            onChange={(event) => setDepartment(event.target.value)}
+          />
+        </div>
+        <div className="employee-search-field">
+          <label htmlFor="employee-search-position">Position</label>
+          <input
+            id="employee-search-position"
+            name="position"
+            type="search"
+            maxLength={100}
+            value={position}
+            onChange={(event) => setPosition(event.target.value)}
+          />
+        </div>
+        <div className="employee-search-actions">
+          <button className="employee-button employee-search-submit" type="submit">Search</button>
+          <button className="employee-button" type="button" onClick={clearSearch}>Clear</button>
+        </div>
+      </form>
+
       {result.status === 'loading' && (
         <p className="employee-list-message" role="status">Loading employees...</p>
       )}
@@ -165,14 +219,20 @@ export default function EmployeeListPage() {
       {result.status === 'error' && (
         <div className="employee-list-message">
           <p role="alert">{result.message}</p>
-          {result.canRetry && <button className="employee-button" type="button" onClick={retry}>Retry</button>}
+          {result.canRetry && (
+            <button className="employee-button" type="button" onClick={() => loadList(request.query)}>Retry</button>
+          )}
         </div>
       )}
 
       {result.status === 'success' && (
         result.employees.length > 0
           ? <EmployeeTable employees={result.employees} />
-          : <p className="employee-list-message" role="status">No employees found.</p>
+          : (
+            <p className="employee-list-message" role="status">
+              {request.query ? 'No matching employees found' : 'No employees found.'}
+            </p>
+          )
       )}
     </main>
   )
