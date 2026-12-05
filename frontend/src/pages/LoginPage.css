@@ -1,0 +1,134 @@
+.login-page {
+  --login-background: light-dark(#f3f6fa, #111822);
+  --login-surface: light-dark(#fff, #1b2533);
+  --login-text: light-dark(#172538, #eef3fb);
+  --login-muted: light-dark(#435572, #bfcbdb);
+  --login-border: light-dark(#8293aa, #778aa4);
+  --login-primary: light-dark(#2453a3, #a8c8ff);
+  --login-primary-hover: light-dark(#193e80, #c6dbff);
+  --login-on-primary: light-dark(#fff, #10294f);
+  --login-error: light-dark(#a1222a, #ffacaf);
+
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  max-width: none;
+  min-height: 100svh;
+  padding: clamp(0.75rem, 4vw, 2rem);
+  color: var(--login-text);
+  background: var(--login-background);
+}
+
+.login-card {
+  box-sizing: border-box;
+  width: min(100%, 28rem);
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 1px solid light-dark(#d2dce8, #394a61);
+  border-radius: 1rem;
+  background: var(--login-surface);
+  box-shadow: 0 0.75rem 2rem rgb(16 31 55 / 10%);
+}
+
+.login-header {
+  margin-bottom: 1.5rem;
+}
+
+.login-header p {
+  margin-bottom: 0.35rem;
+  color: var(--login-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.login-header h1 {
+  margin-bottom: 0;
+}
+
+.login-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.login-field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.login-field label {
+  font-weight: 600;
+}
+
+.login-form input,
+.login-form select,
+.login-form button {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--login-border);
+  border-radius: 0.5rem;
+  background: var(--login-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.login-form input[aria-invalid='true'] {
+  border-color: var(--login-error);
+}
+
+.login-password-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.login-form button {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.login-form .login-password-toggle {
+  color: var(--login-primary);
+  font-size: 0.875rem;
+}
+
+.login-form .login-password-toggle:hover {
+  background: var(--login-background);
+}
+
+.login-form .login-submit {
+  border-color: transparent;
+  color: var(--login-on-primary);
+  background: var(--login-primary);
+}
+
+.login-form .login-submit:hover {
+  background: var(--login-primary-hover);
+}
+
+.login-card :focus-visible {
+  outline: 2px solid var(--login-primary);
+  outline-offset: 2px;
+}
+
+.login-error {
+  color: var(--login-error);
+  font-size: 0.875rem;
+}
+
+.login-feedback:not(:empty) {
+  margin-top: 1rem;
+  color: var(--login-muted);
+  font-size: 0.875rem;
+}
+
+.login-signup {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid light-dark(#d2dce8, #394a61);
+}
+
+.login-signup a {
+  color: var(--login-primary);
+  font-weight: 600;
+}

@@ -1,14 +1,6 @@
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
+import LoginPage from './pages/LoginPage.jsx'
 import StatusPage from './pages/StatusPage.jsx'
-
-function LoginPage() {
-  return (
-    <main>
-      <h1>Login</h1>
-      <Link to="/signup">Sign up</Link>
-    </main>
-  )
-}
 
 function SignupPage() {
   return (
