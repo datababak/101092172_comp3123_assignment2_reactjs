@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext.js'
 import './EmployeeListPage.css'
 
@@ -180,7 +181,10 @@ export default function EmployeeListPage() {
     <main className="employee-list-page">
       <header className="employee-list-header">
         <h1>Employee List</h1>
-        <button className="employee-button" type="button" onClick={logout}>Log out</button>
+        <div className="employee-header-actions">
+          <Link className="employee-button employee-add-link" to="/employees/add">Add Employee</Link>
+          <button className="employee-button" type="button" onClick={logout}>Log out</button>
+        </div>
       </header>
 
       <form className="employee-search" role="search" aria-label="Employee search" onSubmit={search}>

@@ -26,6 +26,19 @@
   margin: 0;
 }
 
+.employee-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.employee-add-link {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
 .employee-button {
   min-height: 2.75rem;
   padding: 0.5rem 0.875rem;
@@ -90,12 +103,14 @@
   gap: 0.5rem;
 }
 
-.employee-search-submit {
+.employee-search-submit,
+.employee-add-link {
   background: var(--employee-accent);
   color: var(--employee-on-accent);
 }
 
-.employee-search-submit:hover {
+.employee-search-submit:hover,
+.employee-add-link:hover {
   background: var(--employee-accent-hover);
 }
 
