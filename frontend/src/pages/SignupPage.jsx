@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { apiClient } from '../api/client.js'
 import './LoginPage.css'
 import './SignupPage.css'
 
@@ -10,6 +11,12 @@ const signupErrors = {
   409: 'Username or email already exists.',
   429: 'Too many requests. Please try again later.',
   500: 'The server could not create your account. Please try again later.',
+}
+
+function signupResponseMessage(status, data) {
+  const message = typeof data?.message === 'string' && data.message.trim() ? data.message : ''
+  if (status === 201) return `${message || 'User registered successfully'}. You can now log in.`
+  return message || signupErrors[status] || 'Unable to sign up right now. Please try again.'
 }
 
 function validateSignup(values) {
@@ -110,33 +117,24 @@ export default function SignupPage() {
     setIsSubmitting(true)
 
     try {
-      const response = await fetch('http://localhost:3000/api/v1/user/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: values.username.trim(),
-          email: values.email.trim(),
-          password: values.password,
-        }),
-        signal,
-      })
-      const data = await response.json().catch(() => null)
+      const { data, status } = await apiClient.post('/api/v1/user/signup', {
+        username: values.username.trim(),
+        email: values.email.trim(),
+        password: values.password,
+      }, { signal })
       if (signal.aborted) return
 
-      const message = typeof data?.message === 'string' && data.message.trim()
-        ? data.message
-        : ''
-
-      if (response.status === 201) {
+      if (status === 201) {
         setValues(initialValues)
         setShowPasswords(false)
-        setFeedback(`${message || 'User registered successfully'}. You can now log in.`)
-      } else {
-        setFeedback(message || signupErrors[response.status] || 'Unable to sign up right now. Please try again.')
       }
-    } catch {
+      setFeedback(signupResponseMessage(status, data))
+    } catch (error) {
       if (!signal.aborted) {
-        setFeedback('Could not reach the server. Check your connection and try again.')
+        const response = error?.response
+        setFeedback(response
+          ? signupResponseMessage(response.status, response.data)
+          : 'Could not reach the server. Check your connection and try again.')
       }
     } finally {
       pendingRequest.current = null

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { registerAuthInterceptors } from '../api/client.js'
 import { AuthContext } from './AuthContext.js'
 
 const sessionKey = 'employee-management.session'
@@ -24,6 +25,7 @@ function restoreSession() {
 
 export default function AuthProvider({ children }) {
   const [session, setSession] = useState(restoreSession)
+  const currentSession = useRef(session)
 
   function startSession(token, user) {
     const nextSession = createSession(token, user)
@@ -37,19 +39,26 @@ export default function AuthProvider({ children }) {
       return 'Could not save your session. Check that browser storage is available and try again.'
     }
 
+    currentSession.current = nextSession
     setSession(nextSession)
     return null
   }
 
-  function logout() {
+  const logout = useCallback(() => {
     try {
       sessionStorage.removeItem(sessionKey)
     } catch {
       // Clear React state even if browser storage is unavailable.
     }
 
+    currentSession.current = null
     setSession(null)
-  }
+  }, [])
+
+  useLayoutEffect(() => registerAuthInterceptors({
+    getSession: () => currentSession.current,
+    logout,
+  }), [logout])
 
   return (
     <AuthContext.Provider value={{ session, startSession, logout }}>

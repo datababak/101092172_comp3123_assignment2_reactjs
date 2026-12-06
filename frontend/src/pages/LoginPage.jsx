@@ -1,9 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { apiClient } from '../api/client.js'
 import { useAuth } from '../auth/AuthContext.js'
 import './LoginPage.css'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const loginErrors = {
+  400: 'Check your login details and try again.',
+  401: 'Invalid username/email or password',
+  429: 'Too many login attempts. Please try again later.',
+}
+
+function loginErrorMessage(status, data) {
+  const message = data?.message
+  if (typeof message === 'string' && message.trim()) return message
+  return loginErrors[status] || 'Unable to sign in right now. Please try again.'
+}
 
 function LoginPage() {
   const { startSession } = useAuth()
@@ -57,39 +69,39 @@ function LoginPage() {
     }
 
     const controller = new AbortController()
+    const { signal } = controller
     pendingRequest.current = controller
     setIsSubmitting(true)
 
     try {
-      const response = await fetch('http://localhost:3000/api/v1/user/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [useEmail ? 'email' : 'username']: trimmedIdentifier, password }),
-        signal: controller.signal,
-      })
-      const { message, token, user } = (await response.json().catch(() => null)) ?? {}
-      if (controller.signal.aborted) return
+      const { data, status } = await apiClient.post('/api/v1/user/login', {
+        [useEmail ? 'email' : 'username']: trimmedIdentifier,
+        password,
+      }, { signal })
+      if (signal.aborted) return
 
-      if (response.status === 200) {
-        const sessionError = startSession(token, user)
-        if (sessionError) {
-          setFeedback(sessionError)
-        } else {
-          setPassword('')
-          navigate(returnTo, { replace: true })
-        }
-      } else {
-        setFeedback(typeof message === 'string' && message.trim()
-          ? message
-          : 'Unable to sign in right now. Please try again.')
+      if (status !== 200) {
+        setFeedback(loginErrorMessage(status, data))
+        return
       }
-    } catch {
-      if (!controller.signal.aborted) {
-        setFeedback('Could not reach the server. Check your connection and try again.')
+
+      const sessionError = startSession(data?.token, data?.user)
+      if (sessionError) {
+        setFeedback(sessionError)
+      } else {
+        setPassword('')
+        navigate(returnTo, { replace: true })
+      }
+    } catch (error) {
+      if (!signal.aborted) {
+        const response = error?.response
+        setFeedback(response
+          ? loginErrorMessage(response.status, response.data)
+          : 'Could not reach the server. Check your connection and try again.')
       }
     } finally {
       pendingRequest.current = null
-      if (!controller.signal.aborted) {
+      if (!signal.aborted) {
         setIsSubmitting(false)
       }
     }
