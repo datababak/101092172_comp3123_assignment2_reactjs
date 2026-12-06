@@ -1,0 +1,40 @@
+COMP3123 ASSIGNMENT 2
+Docker Cross-User Authorization Evidence
+Task 119 | Live API test summary
+
+Environment
+-----------
+The Express API ran in Docker with the isolated MongoDB database
+comp3123_assignment2. User A and User B were temporary API test accounts.
+Each owned a different employee. The original Safari test accounts were
+outside the scope of the mutation attempts.
+
+Cross-user mutation attempts
+----------------------------
+Request                                    Actual HTTP status   Result
+User A updates User B's employee           404 Not Found        PASS
+User B updates User A's employee           404 Not Found        PASS
+User A deletes User B's employee           404 Not Found        PASS
+User B deletes User A's employee           404 Not Found        PASS
+
+The API returned "Employee not found" for all four requests.
+
+Authenticated control requests
+------------------------------
+User A retrieved their own employee        200 OK               PASS
+User B retrieved their own employee        200 OK               PASS
+
+Database verification
+---------------------
+PASS  Both temporary employees matched their pre-attempt snapshots.
+PASS  Both original Safari user records and their employees matched their
+      pre-test snapshots. Password fields were excluded from the user snapshots.
+
+                                          Users     Employees
+Before creating the temporary test data     2           2
+After the authorization tests              4           4
+
+The final counts include the two temporary users and their two employees.
+MongoDB and Express remained healthy. The Express health check returned 200 OK.
+
+This summary records the completed Task 119 results.
