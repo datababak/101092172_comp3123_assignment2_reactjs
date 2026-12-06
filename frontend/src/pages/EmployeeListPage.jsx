@@ -80,6 +80,7 @@ export default function EmployeeListPage() {
       try {
         const response = await fetch(`${backendOrigin}${path}`, {
           headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
           signal,
         })
 

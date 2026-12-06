@@ -1,4 +1,8 @@
 .employee-details-page {
+  --employee-danger: light-dark(#a1222a, #ffacaf);
+  --employee-danger-hover: light-dark(#811920, #ffcbcd);
+  --employee-on-danger: light-dark(#fff, #341015);
+
   max-width: 48rem;
   padding: clamp(1.5rem, 5vw, 3.5rem) clamp(1rem, 4vw, 2.5rem);
 }
@@ -53,6 +57,54 @@
 .employee-details-fields dd {
   margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
+}
+
+.employee-delete-button,
+.employee-delete-error {
+  color: var(--employee-danger);
+}
+
+.employee-delete-dialog {
+  box-sizing: border-box;
+  width: min(28rem, calc(100% - 2rem));
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--employee-border);
+  border-radius: 0.75rem;
+  background: var(--employee-surface);
+  color: var(--employee-text);
+  overflow-wrap: anywhere;
+}
+
+.employee-delete-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.employee-delete-dialog h2 {
+  margin: 0 0 0.5rem;
+}
+
+.employee-delete-error:not(:empty) {
+  margin-top: 0.75rem;
+}
+
+.employee-delete-actions {
+  justify-content: flex-end;
+  margin-top: 1.25rem;
+}
+
+.employee-delete-confirm {
+  border-color: var(--employee-danger);
+  background: var(--employee-danger);
+  color: var(--employee-on-danger);
+}
+
+.employee-delete-confirm:hover {
+  background: var(--employee-danger-hover);
+}
+
+.employee-delete-actions button[aria-disabled='true'] {
+  cursor: wait;
+  opacity: 0.75;
 }
 
 @media (max-width: 32rem) {

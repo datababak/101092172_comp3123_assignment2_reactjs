@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import DeleteEmployeeAction from '../components/DeleteEmployeeAction.jsx'
 import EmployeeAvatar from '../components/EmployeeAvatar.jsx'
 import { formatJoiningDate, formatSalary } from '../employees.js'
 import useEmployee from '../useEmployee.js'
@@ -57,6 +58,7 @@ function EmployeeDetailsRequest({ id }) {
               Edit
             </Link>
           )}
+          {result.status === 'success' && <DeleteEmployeeAction employee={result.employee} />}
           <Link className="employee-button employee-button-link" to="/employees">Back to Employees</Link>
         </div>
       </header>
