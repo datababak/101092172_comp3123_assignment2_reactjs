@@ -1,4 +1,3 @@
-export const backendOrigin = 'http://localhost:3000'
 export const employeesPath = '/api/v1/emp/employees'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
