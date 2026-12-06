@@ -1,0 +1,32 @@
+.edit-employee-current-picture {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  color: var(--login-muted);
+  font-size: 0.875rem;
+}
+
+.edit-employee-current-picture .employee-avatar {
+  width: 6rem;
+  height: 6rem;
+  border-radius: 0.5rem;
+  background: var(--login-background);
+  color: var(--login-primary);
+  font-size: 1.25rem;
+}
+
+.edit-employee-page .employee-form-clear-picture {
+  justify-self: start;
+  margin-top: 0.25rem;
+  color: var(--login-primary);
+}
+
+.edit-employee-page .employee-form-clear-picture:hover {
+  background: var(--login-background);
+}
+
+.edit-employee-status-cancel {
+  display: inline-block;
+  margin-top: 0.75rem;
+}
