@@ -1,6 +1,8 @@
+import { isCancel } from 'axios'
 import { useEffect, useState } from 'react'
+import { apiClient } from './api/client.js'
 import { useAuth } from './auth/AuthContext.js'
-import { backendOrigin, employeesPath } from './employees.js'
+import { employeesPath } from './employees.js'
 
 const requestErrors = {
   400: 'Invalid employee ID.',
@@ -8,11 +10,12 @@ const requestErrors = {
 }
 
 export default function useEmployee(id) {
-  const { session, logout } = useAuth()
-  const token = session.token
+  const { session } = useAuth()
   const [result, setResult] = useState({ status: 'loading' })
 
   useEffect(() => {
+    if (!session) return
+
     const controller = new AbortController()
     const { signal } = controller
 
@@ -20,30 +23,14 @@ export default function useEmployee(id) {
       if (signal.aborted) return
 
       try {
-        const response = await fetch(`${backendOrigin}${employeesPath}/${encodeURIComponent(id)}`, {
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
+        const { data } = await apiClient.get(`${employeesPath}/${encodeURIComponent(id)}`, {
+          requiresAuth: true,
+          headers: { 'User-Agent': false },
+          adapter: 'fetch',
+          fetchOptions: { cache: 'no-store' },
           signal,
         })
 
-        if (signal.aborted) return
-
-        if (response.status === 401) {
-          logout()
-          return
-        }
-
-        if (response.status === 404) {
-          setResult({ status: 'missing' })
-          return
-        }
-
-        if (!response.ok) {
-          setResult({ status: 'error', message: requestErrors[response.status] ?? 'Could not load employee details.' })
-          return
-        }
-
-        const data = await response.json().catch(() => null)
         if (signal.aborted) return
 
         if (typeof data?.employee?._id === 'string') {
@@ -51,17 +38,26 @@ export default function useEmployee(id) {
         } else {
           setResult({ status: 'error', message: 'The server returned unexpected employee details.' })
         }
-      } catch {
-        if (!signal.aborted) {
-          setResult({ status: 'error', message: 'Could not reach the server. Check your connection and try again.' })
+      } catch (error) {
+        const status = error?.response?.status
+        if (signal.aborted || isCancel(error) || status === 401) return
+
+        if (status === 404) {
+          setResult({ status: 'missing' })
+          return
         }
+
+        const message = status === undefined
+          ? 'Could not reach the server. Check your connection and try again.'
+          : requestErrors[status] ?? 'Could not load employee details.'
+        setResult({ status: 'error', message })
       }
     }
 
     // Let React clean up a discarded effect before starting its request.
     queueMicrotask(loadEmployee)
     return () => controller.abort()
-  }, [id, token, logout])
+  }, [id, session])
 
   return result
 }

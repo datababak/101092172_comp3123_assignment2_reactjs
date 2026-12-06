@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { backendOrigin } from '../employees.js'
+import { apiClient } from '../api/client.js'
 
 export default function EmployeeAvatar({ employee, size = 40, loading }) {
   const [failedImage, setFailedImage] = useState(null)
   const picture = employee.profile_picture
   const imageUrl = typeof picture === 'string' && picture.startsWith('/uploads/')
-    ? new URL(picture, backendOrigin).href
+    ? apiClient.getUri({ url: picture })
     : null
   const initials = [employee.first_name, employee.last_name]
     .map((name) => name?.trim().charAt(0) ?? '')

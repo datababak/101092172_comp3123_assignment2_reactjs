@@ -1,8 +1,10 @@
+import { isCancel } from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { apiClient } from '../api/client.js'
 import { useAuth } from '../auth/AuthContext.js'
 import EmployeeAvatar from '../components/EmployeeAvatar.jsx'
-import { backendOrigin, employeesPath, formatJoiningDate, formatSalary } from '../employees.js'
+import { employeesPath, formatJoiningDate, formatSalary } from '../employees.js'
 import './EmployeeListPage.css'
 
 function EmployeeTable({ employees }) {
@@ -58,7 +60,6 @@ function EmployeeTable({ employees }) {
 
 export default function EmployeeListPage() {
   const { session, logout } = useAuth()
-  const token = session?.token
   const [department, setDepartment] = useState('')
   const [position, setPosition] = useState('')
   const [result, setResult] = useState({ status: 'loading' })
@@ -66,7 +67,7 @@ export default function EmployeeListPage() {
   const pendingRequest = useRef(null)
 
   useEffect(() => {
-    if (!token) return
+    if (!session) return
 
     const controller = new AbortController()
     const { signal } = controller
@@ -78,31 +79,14 @@ export default function EmployeeListPage() {
       if (signal.aborted) return
 
       try {
-        const response = await fetch(`${backendOrigin}${path}`, {
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
+        const { data } = await apiClient.get(path, {
+          requiresAuth: true,
+          headers: { 'User-Agent': false },
+          adapter: 'fetch',
+          fetchOptions: { cache: 'no-store' },
           signal,
         })
 
-        if (signal.aborted) return
-
-        if (response.status === 401) {
-          logout()
-          return
-        }
-
-        if (!response.ok) {
-          setResult({
-            status: 'error',
-            message: response.status === 429
-              ? 'Too many requests. Wait a moment before trying again.'
-              : 'Could not load the employee list.',
-            canRetry: response.status === 429 || response.status >= 500,
-          })
-          return
-        }
-
-        const data = await response.json().catch(() => null)
         if (signal.aborted) return
 
         const employees = query ? data : data?.employees
@@ -115,21 +99,26 @@ export default function EmployeeListPage() {
             canRetry: true,
           })
         }
-      } catch {
-        if (!signal.aborted) {
-          setResult({
-            status: 'error',
-            message: 'Could not reach the server. Check your connection and try again.',
-            canRetry: true,
-          })
-        }
+      } catch (error) {
+        const status = error?.response?.status
+        if (signal.aborted || isCancel(error) || status === 401) return
+
+        let message = 'Could not load the employee list.'
+        if (status === 429) message = 'Too many requests. Wait a moment before trying again.'
+        if (status === undefined) message = 'Could not reach the server. Check your connection and try again.'
+
+        setResult({
+          status: 'error',
+          message,
+          canRetry: status === undefined || status === 429 || status >= 500,
+        })
       }
     }
 
     // Let React clean up a discarded effect before starting its request.
     queueMicrotask(loadEmployees)
     return () => controller.abort()
-  }, [token, logout, request])
+  }, [session, request])
 
   function loadList(query) {
     pendingRequest.current?.abort()
