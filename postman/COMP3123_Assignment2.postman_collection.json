@@ -1,0 +1,2802 @@
+{
+  "info": {
+    "name": "COMP3123 Assignment 2 — Employee Management REST API",
+    "description": "## Run against the isolated Docker backend\n\nUse the Postman desktop Collection Runner with one iteration, in the exported order. The default `baseUrl` is `http://localhost:3001`. Use an isolated Docker test database rather than a database with real employees.\n\nThe Authentication folder creates User A. Employee CRUD creates a main employee and a separate deletion fixture. The search folder uses the main fixture. The two-user folder creates User B and a second employee, verifies both owners, and compares the records before and after cross-user attempts.\n\nRequests that create, change, or delete data are labeled. On a successful run, two temporary accounts and two disposable employees remain. The API has no account deletion route. Use the disposable Docker database for these tests.\n\nThe runner generates fictional test usernames and passwords. Variables named `testPasswordA`, `testPasswordB`, `testWrongPassword`, `jwtA`, and `jwtB` are runtime values. Leave their exported values blank and do not paste existing account credentials. Test scripts capture IDs and tokens in run-local variables so they are discarded after the run.\n\nKeep `runUploads` and `runRateLimit` set to `false` for the standard run. To test files, attach all three local files as described in Profile Pictures and enable `runUploads` for a full run. Run the optional rate-limit folder separately as documented in that folder.\n\nIf an earlier setup step fails, requests that require its IDs or tokens are skipped. Fix the earlier failure and start a fresh run. Select the desktop app or a local agent for loopback requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "protocolProfileBehavior": {
+    "followRedirects": false
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!(/^http:\\/\\/(?:localhost|127\\.0\\.0\\.1):[1-9]\\d{0,4}$/.test(pm.variables.get(\"baseUrl\") || \"\"))) {",
+          "  console.warn(\"Use a loopback HTTP baseUrl with a port and no trailing slash for this disposable test collection.\");",
+          "  pm.execution.skipRequest();",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001",
+      "type": "string",
+      "description": "Local Docker Express API origin, without a trailing slash."
+    },
+    {
+      "key": "runUploads",
+      "value": "false",
+      "type": "string",
+      "description": "Set to true for a full run after attaching the three local files."
+    },
+    {
+      "key": "runRateLimit",
+      "value": "false",
+      "type": "string",
+      "description": "Set to true only for a standalone Rate Limiting folder run."
+    },
+    {
+      "key": "testPasswordA",
+      "value": "",
+      "type": "string",
+      "description": "Test credential placeholder. Generated locally for disposable User A during the run."
+    },
+    {
+      "key": "jwtA",
+      "value": "",
+      "type": "string",
+      "description": "Runtime bearer JWT captured only after User A logs in. Leave blank in exports."
+    },
+    {
+      "key": "userIdA",
+      "value": "",
+      "type": "string",
+      "description": "Runtime ID created by signup for disposable User A."
+    },
+    {
+      "key": "employeeIdA",
+      "value": "",
+      "type": "string",
+      "description": "Runtime employee ID captured from the verified create response for User A."
+    },
+    {
+      "key": "testPasswordB",
+      "value": "",
+      "type": "string",
+      "description": "Test credential placeholder. Generated locally for disposable User B during the run."
+    },
+    {
+      "key": "jwtB",
+      "value": "",
+      "type": "string",
+      "description": "Runtime bearer JWT captured only after User B logs in. Leave blank in exports."
+    },
+    {
+      "key": "userIdB",
+      "value": "",
+      "type": "string",
+      "description": "Runtime ID created by signup for disposable User B."
+    },
+    {
+      "key": "employeeIdB",
+      "value": "",
+      "type": "string",
+      "description": "Runtime employee ID captured from the verified create response for User B."
+    },
+    {
+      "key": "testWrongPassword",
+      "value": "",
+      "type": "string",
+      "description": "Test-only invalid credential placeholder generated for the run."
+    },
+    {
+      "key": "employeeIdDelete",
+      "value": "",
+      "type": "string",
+      "description": "Runtime ID for the dedicated disposable deletion fixture."
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "description": "Public smoke test. It can also be sent individually.",
+      "item": [
+        {
+          "name": "Get backend health — 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns the documented health payload\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"OK\");",
+                  "  pm.expect(body.message).to.eql(\"Employee Management API is running\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Checks Express availability without authentication."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Authentication",
+      "description": "Run this folder before all employee requests. Credentials are generated for the current collection run.",
+      "item": [
+        {
+          "name": "[CREATE USER] Sign up User A — 201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function newTag() {",
+                  "  return pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\").toLowerCase();",
+                  "}",
+                  "const tag = newTag();",
+                  "if (!(/^[0-9a-f]{32}$/.test(tag))) {",
+                  "  console.warn(\"Postman could not generate a disposable test marker.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.variables.set(\"jwtA\", \"\");",
+                  "pm.variables.set(\"jwtB\", \"\");",
+                  "pm.variables.set(\"userIdA\", \"\");",
+                  "pm.variables.set(\"userIdB\", \"\");",
+                  "pm.variables.set(\"employeeIdA\", \"\");",
+                  "pm.variables.set(\"employeeIdB\", \"\");",
+                  "pm.variables.set(\"employeeIdDelete\", \"\");",
+                  "pm.variables.set(\"employeeBindingA\", \"\");",
+                  "pm.variables.set(\"employeeBindingB\", \"\");",
+                  "pm.variables.set(\"employeeBindingDelete\", \"\");",
+                  "pm.variables.set(\"employeeSnapshotA\", \"\");",
+                  "pm.variables.set(\"employeeSnapshotB\", \"\");",
+                  "pm.variables.set(\"runTag\", tag);",
+                  "pm.variables.set(\"testUsernameA\", \"a2a-\" + tag.slice(0, 20));",
+                  "pm.variables.set(\"testEmailA\", \"a2-a-\" + tag + \"@example.test\");",
+                  "pm.variables.set(\"testPasswordA\", newTag());",
+                  "pm.variables.set(\"testUsernameB\", \"a2b-\" + tag.slice(0, 20));",
+                  "pm.variables.set(\"testEmailB\", \"a2-b-\" + tag + \"@example.test\");",
+                  "pm.variables.set(\"testPasswordB\", newTag());",
+                  "pm.variables.set(\"testWrongPassword\", \"invalid-\" + newTag());",
+                  "pm.variables.set(\"testDepartment\", \"qa-\" + tag);",
+                  "pm.variables.set(\"testDepartmentMixed\", \"QA-\" + tag.toUpperCase());",
+                  "pm.variables.set(\"testMissingDepartment\", \"no-match-\" + tag);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 creates the expected disposable user\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"User registered successfully\");",
+                  "  pm.expect(body.user).to.be.an(\"object\");",
+                  "  pm.expect(body.user.id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(body.user.username).to.eql(pm.variables.get(\"testUsernameA\"));",
+                  "  pm.expect(body.user.email).to.eql(pm.variables.get(\"testEmailA\"));",
+                  "  pm.expect(body.user).not.to.have.property(\"password\");",
+                  "  pm.variables.set(\"userIdA\", body.user.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsernameA}}\",\n  \"email\": \"{{testEmailA}}\",\n  \"password\": \"{{testPasswordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/user/signup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "user",
+                "signup"
+              ]
+            },
+            "description": "Starts a new Collection Runner iteration. Generates fictional identities and temporary passwords, then creates User A."
+          }
+        },
+        {
+          "name": "[CREATE USER PROBE] Repeat User A signup — 409",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\"))) {",
+                  "  console.warn(\"Complete the initial signup before checking duplicates.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Username or email already exists\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsernameA}}\",\n  \"email\": \"{{testEmailA}}\",\n  \"password\": \"{{testPasswordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/user/signup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "user",
+                "signup"
+              ]
+            },
+            "description": "Repeats the exact disposable signup. Expect a conflict and no additional account."
+          }
+        },
+        {
+          "name": "Login User A — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\"))) {",
+                  "  console.warn(\"Create this disposable account before signing in.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.variables.set(\"jwtA\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns the JWT for this disposable user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Login successful\");",
+                  "  pm.expect(body.user).to.be.an(\"object\");",
+                  "  pm.expect(body.user.id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(body.user.username).to.eql(pm.variables.get(\"testUsernameA\"));",
+                  "  pm.expect(body.user.email).to.eql(pm.variables.get(\"testEmailA\"));",
+                  "  pm.expect(body.user).not.to.have.property(\"password\");",
+                  "  pm.expect(body.user.id).to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(body.token).to.match(/^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/);",
+                  "  pm.variables.set(\"jwtA\", body.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsernameA}}\",\n  \"password\": \"{{testPasswordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "user",
+                "login"
+              ]
+            },
+            "description": "Captures the login token in this collection run after checking it belongs to the generated account."
+          }
+        },
+        {
+          "name": "Login User A with an invalid password — 401",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\"))) {",
+                  "  console.warn(\"Sign in successfully before checking invalid credentials.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Invalid username/email or password\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsernameA}}\",\n  \"password\": \"{{testWrongPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "user",
+                "login"
+              ]
+            },
+            "description": "Uses the generated account with a different test-only password."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Employee CRUD",
+      "description": "Uses only User A's disposable records. The successful delete uses its own separate fixture.",
+      "item": [
+        {
+          "name": "[CREATE EMPLOYEE] User A's employee — 201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\"))) {",
+                  "  console.warn(\"Sign in as the disposable owner before creating an employee.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.variables.set(\"employeeIdA\", \"\");",
+                  "pm.variables.set(\"employeeBindingA\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 creates the expected fixture under the authenticated owner\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee created successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "  pm.expect(employee.first_name).to.eql(pm.variables.replaceIn(\"Avery\"));",
+                  "  pm.expect(employee.last_name).to.eql(pm.variables.replaceIn(\"Demo Employee\"));",
+                  "  pm.expect(employee.email).to.eql(pm.variables.replaceIn(\"qa-employee-a-{{runTag}}@example.test\"));",
+                  "  pm.expect(employee.position).to.eql(pm.variables.replaceIn(\"QA Analyst\"));",
+                  "  pm.expect(employee.department).to.eql(pm.variables.replaceIn(\"{{testDepartment}}\"));",
+                  "  pm.expect(employee.salary).to.eql(54000);",
+                  "  pm.expect(employee.date_of_joining.slice(0, 10)).to.eql(\"2025-01-15\");",
+                  "  pm.expect(employee.profile_picture).to.eql(null);",
+                  "  pm.variables.set(\"employeeIdA\", employee._id);",
+                  "  pm.variables.set(\"employeeBindingA\", employee.user + \":\" + employee._id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Avery\",\n  \"last_name\": \"Demo Employee\",\n  \"email\": \"qa-employee-a-{{runTag}}@example.test\",\n  \"position\": \"QA Analyst\",\n  \"department\": \"{{testDepartment}}\",\n  \"salary\": 54000,\n  \"date_of_joining\": \"2025-01-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees"
+              ]
+            },
+            "description": "Creates a fictional employee owned by the disposable account. Captures its ID only after verifying the response and owner."
+          }
+        },
+        {
+          "name": "[CREATE EMPLOYEE PROBE] Reject missing required fields — 400",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\"))) {",
+                  "  console.warn(\"Sign in as the disposable user before testing validation.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"All employee fields are required\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Avery\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees"
+              ]
+            },
+            "description": "Omits required employee fields. The endpoint should reject the request without creating a record."
+          }
+        },
+        {
+          "name": "List employees — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Create User A's employee before listing.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 lists the fixture and returns only the authenticated user's employees\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employees retrieved successfully\");",
+                  "  pm.expect(body.employees).to.be.an(\"array\");",
+                  "  pm.expect(body.employees.map(employee => employee._id)).to.include(pm.variables.get(\"employeeIdA\"));",
+                  "  body.employees.forEach(employee => pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees"
+              ]
+            },
+            "description": "Lists employees belonging to User A and includes the captured fixture."
+          }
+        },
+        {
+          "name": "List without authorization — 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Authentication token is required\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees"
+              ]
+            },
+            "description": "Sends no bearer token even if the collection run has already logged in."
+          }
+        },
+        {
+          "name": "Get employee details — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Run the corresponding account and fixture setup first.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns the expected owned employee\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee retrieved successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee._id).to.eql(pm.variables.get(\"employeeIdA\"));",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdA}}"
+              ]
+            },
+            "description": "Reads the employee captured by the create request."
+          }
+        },
+        {
+          "name": "[UPDATE] User A's disposable employee — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Create User A's disposable employee before updating.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 updates the intended employee and keeps owner and picture\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee updated successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee._id).to.eql(pm.variables.get(\"employeeIdA\"));",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "  pm.expect(employee.position).to.eql(\"Senior QA Analyst\");",
+                  "  pm.expect(employee.salary).to.eql(56500);",
+                  "  pm.expect(employee.profile_picture).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"position\": \"Senior QA Analyst\",\n  \"salary\": 56500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdA}}"
+              ]
+            },
+            "description": "Updates only the User A employee captured during this run. The optional picture is omitted."
+          }
+        },
+        {
+          "name": "[CREATE EMPLOYEE] Deletion fixture for User A — 201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\"))) {",
+                  "  console.warn(\"Sign in as the disposable owner before creating an employee.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.variables.set(\"employeeIdDelete\", \"\");",
+                  "pm.variables.set(\"employeeBindingDelete\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 creates the expected fixture under the authenticated owner\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee created successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "  pm.expect(employee.first_name).to.eql(pm.variables.replaceIn(\"Avery\"));",
+                  "  pm.expect(employee.last_name).to.eql(pm.variables.replaceIn(\"Delete Fixture\"));",
+                  "  pm.expect(employee.email).to.eql(pm.variables.replaceIn(\"qa-employee-a-delete-{{runTag}}@example.test\"));",
+                  "  pm.expect(employee.position).to.eql(pm.variables.replaceIn(\"QA Analyst\"));",
+                  "  pm.expect(employee.department).to.eql(pm.variables.replaceIn(\"{{testDepartment}}\"));",
+                  "  pm.expect(employee.salary).to.eql(54000);",
+                  "  pm.expect(employee.date_of_joining.slice(0, 10)).to.eql(\"2025-01-15\");",
+                  "  pm.expect(employee.profile_picture).to.eql(null);",
+                  "  pm.expect(employee._id).not.to.eql(pm.variables.get(\"employeeIdA\"));",
+                  "  pm.variables.set(\"employeeIdDelete\", employee._id);",
+                  "  pm.variables.set(\"employeeBindingDelete\", employee.user + \":\" + employee._id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Avery\",\n  \"last_name\": \"Delete Fixture\",\n  \"email\": \"qa-employee-a-delete-{{runTag}}@example.test\",\n  \"position\": \"QA Analyst\",\n  \"department\": \"{{testDepartment}}\",\n  \"salary\": 54000,\n  \"date_of_joining\": \"2025-01-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees"
+              ]
+            },
+            "description": "Creates a separate employee for the successful DELETE check. The main employee remains available to later folders."
+          }
+        },
+        {
+          "name": "[DELETE] User A's dedicated deletion fixture — 204",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdDelete\") || \"\") && pm.variables.get(\"employeeBindingDelete\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdDelete\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\") && pm.variables.get(\"employeeIdDelete\") !== pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Create the dedicated deletion fixture before deleting.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 has an empty response body\", function () {",
+                  "  pm.response.to.have.status(204);",
+                  "  pm.expect(pm.response.text()).to.eql(\"\");",
+                  "  pm.variables.set(\"employeeIdDelete\", \"\");",
+                  "  pm.variables.set(\"employeeBindingDelete\", \"\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees?eid={{employeeIdDelete}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees"
+              ],
+              "query": [
+                {
+                  "key": "eid",
+                  "value": "{{employeeIdDelete}}"
+                }
+              ]
+            },
+            "description": "Deletes only the separate disposable deletion fixture, never the main employee used for later tests."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Employee Search",
+      "description": "Run after Employee CRUD. Tests the bare JSON array returned by the search endpoint.",
+      "item": [
+        {
+          "name": "Search by department — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Run the disposable account and employee setup before searching.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns only matching employees owned by this user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"array\");",
+                  "  const ids = body.map(employee => employee._id);",
+                  "  pm.expect(ids).to.include(pm.variables.get(\"employeeIdA\"));",
+                  "  body.forEach(function (employee) {",
+                  "    pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "    pm.expect(employee.department.toLowerCase()).to.include(pm.variables.get(\"testDepartment\").toLowerCase());",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/search?department={{testDepartmentMixed}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "department",
+                  "value": "{{testDepartmentMixed}}"
+                }
+              ]
+            },
+            "description": "Searches only the signed-in user's records and verifies the fixture matches."
+          }
+        },
+        {
+          "name": "Search by position — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Run the disposable account and employee setup before searching.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns only matching employees owned by this user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"array\");",
+                  "  const ids = body.map(employee => employee._id);",
+                  "  pm.expect(ids).to.include(pm.variables.get(\"employeeIdA\"));",
+                  "  body.forEach(function (employee) {",
+                  "    pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "    pm.expect(employee.position.toLowerCase()).to.include(\"analyst\");",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/search?position=aNaLySt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "position",
+                  "value": "aNaLySt"
+                }
+              ]
+            },
+            "description": "Searches only the signed-in user's records and verifies the fixture matches."
+          }
+        },
+        {
+          "name": "Search by department and position — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Run the disposable account and employee setup before searching.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns only matching employees owned by this user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"array\");",
+                  "  const ids = body.map(employee => employee._id);",
+                  "  pm.expect(ids).to.include(pm.variables.get(\"employeeIdA\"));",
+                  "  body.forEach(function (employee) {",
+                  "    pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "    pm.expect(employee.department.toLowerCase()).to.include(pm.variables.get(\"testDepartment\").toLowerCase());",
+                  "    pm.expect(employee.position.toLowerCase()).to.include(\"analyst\");",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/search?department={{testDepartmentMixed}}&position=aNaLySt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "department",
+                  "value": "{{testDepartmentMixed}}"
+                },
+                {
+                  "key": "position",
+                  "value": "aNaLySt"
+                }
+              ]
+            },
+            "description": "Searches only the signed-in user's records and verifies the fixture matches."
+          }
+        },
+        {
+          "name": "Search with no matches — 200 and []",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Run the disposable account and employee setup before searching.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns an empty array\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"array\");",
+                  "  pm.expect(body).to.have.lengthOf(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/search?department={{testMissingDepartment}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "department",
+                  "value": "{{testMissingDepartment}}"
+                }
+              ]
+            },
+            "description": "Searches for a generated department that no fixture uses."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Profile Pictures",
+      "description": "Optional. In the Postman desktop app, attach a local file to the `profile_picture` File row for each request.\n\nUse a valid JPEG, PNG, or WebP at or below 2 MiB for the success case. Use a small unsupported file such as a text file for the 400 case and an image larger than 2 MiB for the 413 case.\n\nAfter attaching all three files, set `runUploads` to `true` for a full Collection Runner run. These requests target only User A's disposable employee.\n\nThe file rows are blank on import. Postman supplies the multipart Content-Type and boundary.",
+      "item": [
+        {
+          "name": "[UPDATE PICTURE] Upload a valid image — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(pm.variables.get(\"runUploads\") === \"true\" && /^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Uploads are optional. Attach all three files and enable runUploads before running the full collection.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 stores an image path on the owned employee\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee updated successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee._id).to.eql(pm.variables.get(\"employeeIdA\"));",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "  pm.expect(employee.profile_picture).to.match(/^\\/uploads\\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.(?:jpg|png|webp)$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "profile_picture",
+                  "type": "file",
+                  "src": null,
+                  "description": "Select a valid JPEG, PNG, or WebP file no larger than 2 MiB."
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdA}}"
+              ]
+            },
+            "description": "Attaches a valid local image to User A's disposable employee."
+          }
+        },
+        {
+          "name": "[UPLOAD PROBE] Reject an unsupported file type — 400",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(pm.variables.get(\"runUploads\") === \"true\" && /^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Uploads are optional. Attach all three files and enable runUploads before running the full collection.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Profile picture must be a valid JPEG, PNG, or WebP image\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "profile_picture",
+                  "type": "file",
+                  "src": null,
+                  "description": "Select a small unsupported file such as a plain text file."
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdA}}"
+              ]
+            },
+            "description": "Expects rejection for a small file outside the supported image formats."
+          }
+        },
+        {
+          "name": "[UPLOAD PROBE] Reject an oversized image — 413",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(pm.variables.get(\"runUploads\") === \"true\" && /^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Uploads are optional. Attach all three files and enable runUploads before running the full collection.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"413 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(413);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Profile picture must be 2 MiB or smaller\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "profile_picture",
+                  "type": "file",
+                  "src": null,
+                  "description": "Select a JPEG, PNG, or WebP file larger than 2 MiB."
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdA}}"
+              ]
+            },
+            "description": "Expects the upload size limit to reject this local file before picture replacement."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Two-User Authorization",
+      "description": "Uses User A's existing fixture and creates User B and a second fixture. Both share the search filters. Cross-user operations target only those disposable employees.",
+      "item": [
+        {
+          "name": "[CREATE USER] Sign up User B — 201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Run Authentication and Employee CRUD before creating User B.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 creates the expected disposable user\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"User registered successfully\");",
+                  "  pm.expect(body.user).to.be.an(\"object\");",
+                  "  pm.expect(body.user.id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(body.user.username).to.eql(pm.variables.get(\"testUsernameB\"));",
+                  "  pm.expect(body.user.email).to.eql(pm.variables.get(\"testEmailB\"));",
+                  "  pm.expect(body.user).not.to.have.property(\"password\");",
+                  "  pm.variables.set(\"userIdB\", body.user.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsernameB}}\",\n  \"email\": \"{{testEmailB}}\",\n  \"password\": \"{{testPasswordB}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/user/signup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "user",
+                "signup"
+              ]
+            },
+            "description": "Creates the second account using the fictional identity generated in Authentication."
+          }
+        },
+        {
+          "name": "Login User A again — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\"))) {",
+                  "  console.warn(\"Create this disposable account before signing in.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.variables.set(\"jwtA\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns the JWT for this disposable user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Login successful\");",
+                  "  pm.expect(body.user).to.be.an(\"object\");",
+                  "  pm.expect(body.user.id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(body.user.username).to.eql(pm.variables.get(\"testUsernameA\"));",
+                  "  pm.expect(body.user.email).to.eql(pm.variables.get(\"testEmailA\"));",
+                  "  pm.expect(body.user).not.to.have.property(\"password\");",
+                  "  pm.expect(body.user.id).to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(body.token).to.match(/^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/);",
+                  "  pm.variables.set(\"jwtA\", body.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsernameA}}\",\n  \"password\": \"{{testPasswordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "user",
+                "login"
+              ]
+            },
+            "description": "Captures the login token in this collection run after checking it belongs to the generated account."
+          }
+        },
+        {
+          "name": "Login User B — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\"))) {",
+                  "  console.warn(\"Create this disposable account before signing in.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.variables.set(\"jwtB\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns the JWT for this disposable user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Login successful\");",
+                  "  pm.expect(body.user).to.be.an(\"object\");",
+                  "  pm.expect(body.user.id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(body.user.username).to.eql(pm.variables.get(\"testUsernameB\"));",
+                  "  pm.expect(body.user.email).to.eql(pm.variables.get(\"testEmailB\"));",
+                  "  pm.expect(body.user).not.to.have.property(\"password\");",
+                  "  pm.expect(body.user.id).to.eql(pm.variables.get(\"userIdB\"));",
+                  "  pm.expect(body.token).to.match(/^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/);",
+                  "  pm.expect(body.user.id).not.to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(body.token).not.to.eql(pm.variables.get(\"jwtA\"));",
+                  "  pm.variables.set(\"jwtB\", body.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsernameB}}\",\n  \"password\": \"{{testPasswordB}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "user",
+                "login"
+              ]
+            },
+            "description": "Captures the login token in this collection run after checking it belongs to the generated account."
+          }
+        },
+        {
+          "name": "[CREATE EMPLOYEE] User B's employee — 201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\"))) {",
+                  "  console.warn(\"Sign in as the disposable owner before creating an employee.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.variables.set(\"employeeIdB\", \"\");",
+                  "pm.variables.set(\"employeeBindingB\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 creates the expected fixture under the authenticated owner\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee created successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdB\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "  pm.expect(employee.first_name).to.eql(pm.variables.replaceIn(\"Blake\"));",
+                  "  pm.expect(employee.last_name).to.eql(pm.variables.replaceIn(\"Demo Employee\"));",
+                  "  pm.expect(employee.email).to.eql(pm.variables.replaceIn(\"qa-employee-b-{{runTag}}@example.test\"));",
+                  "  pm.expect(employee.position).to.eql(pm.variables.replaceIn(\"Senior QA Analyst\"));",
+                  "  pm.expect(employee.department).to.eql(pm.variables.replaceIn(\"{{testDepartment}}\"));",
+                  "  pm.expect(employee.salary).to.eql(57000);",
+                  "  pm.expect(employee.date_of_joining.slice(0, 10)).to.eql(\"2025-01-15\");",
+                  "  pm.expect(employee.profile_picture).to.eql(null);",
+                  "  pm.expect(employee._id).not.to.eql(pm.variables.get(\"employeeIdA\"));",
+                  "  pm.variables.set(\"employeeIdB\", employee._id);",
+                  "  pm.variables.set(\"employeeBindingB\", employee.user + \":\" + employee._id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Blake\",\n  \"last_name\": \"Demo Employee\",\n  \"email\": \"qa-employee-b-{{runTag}}@example.test\",\n  \"position\": \"Senior QA Analyst\",\n  \"department\": \"{{testDepartment}}\",\n  \"salary\": 57000,\n  \"date_of_joining\": \"2025-01-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees"
+              ]
+            },
+            "description": "Creates a fictional employee owned by the disposable account. Captures its ID only after verifying the response and owner."
+          }
+        },
+        {
+          "name": "User A reads own employee — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\"))) {",
+                  "  console.warn(\"Run the corresponding account and fixture setup first.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns the expected owned employee\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee retrieved successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee._id).to.eql(pm.variables.get(\"employeeIdA\"));",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "  pm.variables.set(\"employeeSnapshotA\", JSON.stringify(employee));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdA}}"
+              ]
+            },
+            "description": "Confirms this owner can read the employee and takes a snapshot before cross-user checks."
+          }
+        },
+        {
+          "name": "User B reads own employee — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\"))) {",
+                  "  console.warn(\"Run the corresponding account and fixture setup first.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns the expected owned employee\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee retrieved successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee._id).to.eql(pm.variables.get(\"employeeIdB\"));",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdB\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "  pm.variables.set(\"employeeSnapshotB\", JSON.stringify(employee));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdB}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdB}}"
+              ]
+            },
+            "description": "Confirms this owner can read the employee and takes a snapshot before cross-user checks."
+          }
+        },
+        {
+          "name": "User A reads User B's employee — 404",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!((/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\")) && (/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\")) && pm.variables.get(\"userIdA\") !== pm.variables.get(\"userIdB\") && pm.variables.get(\"jwtA\") !== pm.variables.get(\"jwtB\") && pm.variables.get(\"employeeIdA\") !== pm.variables.get(\"employeeIdB\") && Boolean(pm.variables.get(\"employeeSnapshotA\")) && Boolean(pm.variables.get(\"employeeSnapshotB\")))) {",
+                  "  console.warn(\"Cross-user checks require two verified disposable fixtures and both own-record snapshots.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Employee not found\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdB}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdB}}"
+              ]
+            },
+            "description": "Targets only the other disposable fixture created in this run. Verifies distinct JWT owners and saved fixture snapshots before sending."
+          }
+        },
+        {
+          "name": "User B reads User A's employee — 404",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!((/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\")) && (/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\")) && pm.variables.get(\"userIdA\") !== pm.variables.get(\"userIdB\") && pm.variables.get(\"jwtA\") !== pm.variables.get(\"jwtB\") && pm.variables.get(\"employeeIdA\") !== pm.variables.get(\"employeeIdB\") && Boolean(pm.variables.get(\"employeeSnapshotA\")) && Boolean(pm.variables.get(\"employeeSnapshotB\")))) {",
+                  "  console.warn(\"Cross-user checks require two verified disposable fixtures and both own-record snapshots.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Employee not found\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdA}}"
+              ]
+            },
+            "description": "Targets only the other disposable fixture created in this run. Verifies distinct JWT owners and saved fixture snapshots before sending."
+          }
+        },
+        {
+          "name": "[CROSS-USER PUT] User A attempts to update User B's employee — 404",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!((/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\")) && (/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\")) && pm.variables.get(\"userIdA\") !== pm.variables.get(\"userIdB\") && pm.variables.get(\"jwtA\") !== pm.variables.get(\"jwtB\") && pm.variables.get(\"employeeIdA\") !== pm.variables.get(\"employeeIdB\") && Boolean(pm.variables.get(\"employeeSnapshotA\")) && Boolean(pm.variables.get(\"employeeSnapshotB\")))) {",
+                  "  console.warn(\"Cross-user checks require two verified disposable fixtures and both own-record snapshots.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Employee not found\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"position\": \"Denied cross-user update sentinel\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdB}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdB}}"
+              ]
+            },
+            "description": "Targets only the other disposable fixture created in this run. Verifies distinct JWT owners and saved fixture snapshots before sending."
+          }
+        },
+        {
+          "name": "[CROSS-USER PUT] User B attempts to update User A's employee — 404",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!((/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\")) && (/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\")) && pm.variables.get(\"userIdA\") !== pm.variables.get(\"userIdB\") && pm.variables.get(\"jwtA\") !== pm.variables.get(\"jwtB\") && pm.variables.get(\"employeeIdA\") !== pm.variables.get(\"employeeIdB\") && Boolean(pm.variables.get(\"employeeSnapshotA\")) && Boolean(pm.variables.get(\"employeeSnapshotB\")))) {",
+                  "  console.warn(\"Cross-user checks require two verified disposable fixtures and both own-record snapshots.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Employee not found\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"position\": \"Denied cross-user update sentinel\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdA}}"
+              ]
+            },
+            "description": "Targets only the other disposable fixture created in this run. Verifies distinct JWT owners and saved fixture snapshots before sending."
+          }
+        },
+        {
+          "name": "[CROSS-USER DELETE] User A attempts to delete User B's employee — 404",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!((/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\")) && (/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\")) && pm.variables.get(\"userIdA\") !== pm.variables.get(\"userIdB\") && pm.variables.get(\"jwtA\") !== pm.variables.get(\"jwtB\") && pm.variables.get(\"employeeIdA\") !== pm.variables.get(\"employeeIdB\") && Boolean(pm.variables.get(\"employeeSnapshotA\")) && Boolean(pm.variables.get(\"employeeSnapshotB\")))) {",
+                  "  console.warn(\"Cross-user checks require two verified disposable fixtures and both own-record snapshots.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Employee not found\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees?eid={{employeeIdB}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees"
+              ],
+              "query": [
+                {
+                  "key": "eid",
+                  "value": "{{employeeIdB}}"
+                }
+              ]
+            },
+            "description": "Targets only the other disposable fixture created in this run. Verifies distinct JWT owners and saved fixture snapshots before sending."
+          }
+        },
+        {
+          "name": "[CROSS-USER DELETE] User B attempts to delete User A's employee — 404",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!((/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\")) && (/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\")) && pm.variables.get(\"userIdA\") !== pm.variables.get(\"userIdB\") && pm.variables.get(\"jwtA\") !== pm.variables.get(\"jwtB\") && pm.variables.get(\"employeeIdA\") !== pm.variables.get(\"employeeIdB\") && Boolean(pm.variables.get(\"employeeSnapshotA\")) && Boolean(pm.variables.get(\"employeeSnapshotB\")))) {",
+                  "  console.warn(\"Cross-user checks require two verified disposable fixtures and both own-record snapshots.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 returns the expected error without an employee or a token\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"object\");",
+                  "  pm.expect(body.message).to.eql(\"Employee not found\");",
+                  "  pm.expect(body).not.to.have.any.keys(\"employee\", \"employees\", \"token\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees?eid={{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees"
+              ],
+              "query": [
+                {
+                  "key": "eid",
+                  "value": "{{employeeIdA}}"
+                }
+              ]
+            },
+            "description": "Targets only the other disposable fixture created in this run. Verifies distinct JWT owners and saved fixture snapshots before sending."
+          }
+        },
+        {
+          "name": "User A search excludes User B — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!((/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\")) && (/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\")) && pm.variables.get(\"userIdA\") !== pm.variables.get(\"userIdB\") && pm.variables.get(\"jwtA\") !== pm.variables.get(\"jwtB\") && pm.variables.get(\"employeeIdA\") !== pm.variables.get(\"employeeIdB\") && Boolean(pm.variables.get(\"employeeSnapshotA\")) && Boolean(pm.variables.get(\"employeeSnapshotB\")))) {",
+                  "  console.warn(\"Run the disposable account and employee setup before searching.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns only matching employees owned by this user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"array\");",
+                  "  const ids = body.map(employee => employee._id);",
+                  "  pm.expect(ids).to.include(pm.variables.get(\"employeeIdA\"));",
+                  "  pm.expect(ids).not.to.include(pm.variables.get(\"employeeIdB\"));",
+                  "  pm.expect(body).to.have.lengthOf(1);",
+                  "  body.forEach(function (employee) {",
+                  "    pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "    pm.expect(employee.department.toLowerCase()).to.include(pm.variables.get(\"testDepartment\").toLowerCase());",
+                  "    pm.expect(employee.position.toLowerCase()).to.include(\"analyst\");",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/search?department={{testDepartmentMixed}}&position=aNaLySt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "department",
+                  "value": "{{testDepartmentMixed}}"
+                },
+                {
+                  "key": "position",
+                  "value": "aNaLySt"
+                }
+              ]
+            },
+            "description": "Both disposable employees match these filters. Only the signed-in owner's employee may appear."
+          }
+        },
+        {
+          "name": "User B search excludes User A — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!((/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\")) && (/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\")) && pm.variables.get(\"userIdA\") !== pm.variables.get(\"userIdB\") && pm.variables.get(\"jwtA\") !== pm.variables.get(\"jwtB\") && pm.variables.get(\"employeeIdA\") !== pm.variables.get(\"employeeIdB\") && Boolean(pm.variables.get(\"employeeSnapshotA\")) && Boolean(pm.variables.get(\"employeeSnapshotB\")))) {",
+                  "  console.warn(\"Run the disposable account and employee setup before searching.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns only matching employees owned by this user\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.be.an(\"array\");",
+                  "  const ids = body.map(employee => employee._id);",
+                  "  pm.expect(ids).to.include(pm.variables.get(\"employeeIdB\"));",
+                  "  pm.expect(ids).not.to.include(pm.variables.get(\"employeeIdA\"));",
+                  "  pm.expect(body).to.have.lengthOf(1);",
+                  "  body.forEach(function (employee) {",
+                  "    pm.expect(employee.user).to.eql(pm.variables.get(\"userIdB\"));",
+                  "    pm.expect(employee.department.toLowerCase()).to.include(pm.variables.get(\"testDepartment\").toLowerCase());",
+                  "    pm.expect(employee.position.toLowerCase()).to.include(\"analyst\");",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/search?department={{testDepartmentMixed}}&position=aNaLySt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "department",
+                  "value": "{{testDepartmentMixed}}"
+                },
+                {
+                  "key": "position",
+                  "value": "aNaLySt"
+                }
+              ]
+            },
+            "description": "Both disposable employees match these filters. Only the signed-in owner's employee may appear."
+          }
+        },
+        {
+          "name": "Confirm User A's employee remained unchanged — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdA\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtA\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdA\") || \"\") && pm.variables.get(\"employeeBindingA\") === pm.variables.get(\"userIdA\") + \":\" + pm.variables.get(\"employeeIdA\") && Boolean(pm.variables.get(\"employeeSnapshotA\")))) {",
+                  "  console.warn(\"Run the corresponding account and fixture setup first.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns exactly the pre-attempt record\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee retrieved successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee._id).to.eql(pm.variables.get(\"employeeIdA\"));",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdA\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "  pm.expect(employee).to.deep.eql(JSON.parse(pm.variables.get(\"employeeSnapshotA\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdA}}"
+              ]
+            },
+            "description": "Compares the complete employee response with its snapshot from before the cross-user attempts."
+          }
+        },
+        {
+          "name": "Confirm User B's employee remained unchanged — 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(/^[0-9a-f]{32}$/.test(pm.variables.get(\"runTag\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"userIdB\") || \"\") && /^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/.test(pm.variables.get(\"jwtB\") || \"\") && /^[0-9a-f]{24}$/i.test(pm.variables.get(\"employeeIdB\") || \"\") && pm.variables.get(\"employeeBindingB\") === pm.variables.get(\"userIdB\") + \":\" + pm.variables.get(\"employeeIdB\") && Boolean(pm.variables.get(\"employeeSnapshotB\")))) {",
+                  "  console.warn(\"Run the corresponding account and fixture setup first.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 returns exactly the pre-attempt record\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Employee retrieved successfully\");",
+                  "  pm.expect(body.employee).to.be.an(\"object\");",
+                  "  const employee = body.employee;",
+                  "  pm.expect(employee._id).to.match(/^[0-9a-f]{24}$/i);",
+                  "  pm.expect(employee._id).to.eql(pm.variables.get(\"employeeIdB\"));",
+                  "  pm.expect(employee.user).to.eql(pm.variables.get(\"userIdB\"));",
+                  "  pm.expect(employee).to.include.all.keys(\"first_name\", \"last_name\", \"email\", \"position\", \"department\", \"salary\", \"date_of_joining\", \"profile_picture\");",
+                  "  pm.expect(employee).to.deep.eql(JSON.parse(pm.variables.get(\"employeeSnapshotB\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees/{{employeeIdB}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emp",
+                "employees",
+                "{{employeeIdB}}"
+              ]
+            },
+            "description": "Compares the complete employee response with its snapshot from before the cross-user attempts."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rate Limiting",
+      "description": "Optional. Run only this folder in the Collection Runner with one iteration and set `runRateLimit` to `true` for that run.\n\nUse an isolated Docker test instance with a fresh 15-minute login rate window. The request uses a nonexistent username and sends at most 11 attempts.\n\nThe runner skips this request in a normal collection run even if the flag is left enabled. Restore the flag to `false` after this check.",
+      "item": [
+        {
+          "name": "[OPTIONAL] Exceed the login rate limit — 429",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!(pm.variables.get(\"runRateLimit\") === \"true\" && !pm.variables.get(\"runTag\"))) {",
+                  "  console.warn(\"Skip the rate-limit probe in normal runs. Use a separate folder run on an isolated Docker instance.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "if (!pm.variables.get(\"rateAttempt\")) {",
+                  "  const tag = pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\").toLowerCase();",
+                  "  if (!(/^[0-9a-f]{32}$/.test(tag))) {",
+                  "    console.warn(\"Postman could not generate the isolated rate-limit identity.\");",
+                  "    pm.execution.skipRequest();",
+                  "  }",
+                  "  pm.variables.set(\"rateAttempt\", 1);",
+                  "  pm.variables.set(\"rateUsername\", \"rate-none-\" + tag.slice(0, 16));",
+                  "  pm.variables.set(\"rateTestPassword\", \"invalid-\" + tag);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const attempt = Number(pm.variables.get(\"rateAttempt\"));",
+                  "if (attempt < 11 && pm.response.code === 401) {",
+                  "  pm.test(\"Before the limit, the API rejects the nonexistent login\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.message).to.eql(\"Invalid username/email or password\");",
+                  "  });",
+                  "  pm.variables.set(\"rateAttempt\", attempt + 1);",
+                  "  pm.execution.setNextRequest(pm.info.requestId);",
+                  "} else {",
+                  "  pm.test(\"The eleventh attempt receives the login-specific 429 response\", function () {",
+                  "    pm.expect(attempt).to.eql(11);",
+                  "    pm.response.to.have.status(429);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.message).to.eql(\"Too many login attempts. Please try again later.\");",
+                  "  });",
+                  "  pm.variables.unset(\"rateAttempt\");",
+                  "  pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{rateUsername}}\",\n  \"password\": \"{{rateTestPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "user",
+                "login"
+              ]
+            },
+            "description": "Repeated invalid login probe. The first ten attempts return 401 in a fresh window. The eleventh must reach the login limiter."
+          }
+        }
+      ]
+    }
+  ]
+}
