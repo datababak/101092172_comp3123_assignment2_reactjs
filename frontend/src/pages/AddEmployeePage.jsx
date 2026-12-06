@@ -1,7 +1,9 @@
+import { isCancel } from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth/AuthContext.js'
+import { apiClient } from '../api/client.js'
 import EmployeeForm from '../components/EmployeeForm.jsx'
+import { employeesPath } from '../employees.js'
 
 const createErrors = {
   400: 'Check the employee details and profile picture, then try again.',
@@ -11,8 +13,12 @@ const createErrors = {
   500: 'The server could not create the employee. Please try again later.',
 }
 
+function createErrorMessage(status, data) {
+  const message = typeof data?.message === 'string' ? data.message.trim() : ''
+  return message || createErrors[status] || 'Unable to create the employee. Please try again.'
+}
+
 export default function AddEmployeePage() {
-  const { session, logout } = useAuth()
   const navigate = useNavigate()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -37,32 +43,25 @@ export default function AddEmployeePage() {
     setIsSubmitting(true)
 
     try {
-      const response = await fetch('http://localhost:3000/api/v1/emp/employees', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.token}` },
-        body,
+      const { data, status } = await apiClient.post(employeesPath, body, {
+        requiresAuth: true,
         signal,
       })
 
       if (signal.aborted) return
-      if (response.status === 401) {
-        logout()
-        return
-      }
-      if (response.status === 201) {
+      if (status === 201) {
         navigate('/employees', { replace: true })
         return
       }
 
-      const data = await response.json().catch(() => null)
-      if (signal.aborted) return
+      setSubmitError(createErrorMessage(status, data))
+    } catch (error) {
+      const response = error?.response
+      if (signal.aborted || isCancel(error) || response?.status === 401) return
 
-      const message = typeof data?.message === 'string' ? data.message.trim() : ''
-      setSubmitError(message || createErrors[response.status] || 'Unable to create the employee. Please try again.')
-    } catch {
-      if (!signal.aborted) {
-        setSubmitError('Could not reach the server. Check the Employee List before trying again.')
-      }
+      setSubmitError(response
+        ? createErrorMessage(response.status, response.data)
+        : 'Could not reach the server. Check the Employee List before trying again.')
     } finally {
       pendingRequest.current = null
       if (!signal.aborted) setIsSubmitting(false)

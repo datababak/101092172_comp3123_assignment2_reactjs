@@ -1,9 +1,10 @@
+import { isCancel } from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useAuth } from '../auth/AuthContext.js'
+import { apiClient } from '../api/client.js'
 import EmployeeAvatar from '../components/EmployeeAvatar.jsx'
 import EmployeeForm from '../components/EmployeeForm.jsx'
-import { backendOrigin, employeesPath } from '../employees.js'
+import { employeesPath } from '../employees.js'
 import useEmployee from '../useEmployee.js'
 import './EditEmployeePage.css'
 
@@ -15,11 +16,11 @@ const updateErrors = {
   429: 'Too many requests. Wait a moment before trying again.',
   500: 'The server could not save the changes. Try again later.',
 }
+const updateFallback = 'Could not save the employee changes. Try again.'
 
 function EditEmployeeRequest({ id }) {
   const heading = useRef(null)
   const pendingUpdate = useRef(null)
-  const { session, logout } = useAuth()
   const navigate = useNavigate()
   const result = useEmployee(id)
   const [isSaving, setIsSaving] = useState(false)
@@ -47,28 +48,25 @@ function EditEmployeeRequest({ id }) {
     setIsSaving(true)
 
     try {
-      const response = await fetch(`${backendOrigin}${employeesPath}/${employeeId}`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${session.token}` },
-        body,
+      const { status } = await apiClient.put(`${employeesPath}/${employeeId}`, body, {
+        requiresAuth: true,
         signal,
       })
 
       if (signal.aborted) return
-      if (response.status === 401) {
-        logout()
-        return
-      }
-      if (response.status === 200) {
+      if (status === 200) {
         navigate(detailsPath, { replace: true })
         return
       }
 
-      setSaveError(updateErrors[response.status] ?? 'Could not save the employee changes. Try again.')
-    } catch {
-      if (!signal.aborted) {
-        setSaveError('Could not confirm the update because of a connection problem. Check Employee Details before trying again.')
-      }
+      setSaveError(updateFallback)
+    } catch (error) {
+      const status = error?.response?.status
+      if (signal.aborted || isCancel(error) || status === 401) return
+
+      setSaveError(status === undefined
+        ? 'Could not confirm the update because of a connection problem. Check Employee Details before trying again.'
+        : updateErrors[status] ?? updateFallback)
     } finally {
       pendingUpdate.current = null
       if (!signal.aborted) setIsSaving(false)
